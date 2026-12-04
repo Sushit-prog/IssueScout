@@ -34,9 +34,9 @@ def main() -> int:
         return 0
 
     checks = [
-        ("ruff check", ["uv", "run", "ruff", "check"]),
-        ("mypy", ["uv", "run", "mypy", "src"]),
-        ("pytest", ["uv", "run", "pytest", "-q", "-x"]),
+        ("ruff check", [sys.executable, "-m", "ruff", "check"]),
+        ("mypy", [sys.executable, "-m", "mypy", "src"]),
+        ("pytest", [sys.executable, "-m", "pytest", "-q", "-x"]),
     ]
 
     for name, cmd in checks:
