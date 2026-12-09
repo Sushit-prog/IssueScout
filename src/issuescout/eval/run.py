@@ -15,10 +15,13 @@ from issuescout.eval.metrics import (
     recall_at_k,
 )
 from issuescout.github.checkout import ensure_bare_repo, fetch_commit
-from issuescout.llm import LLMClient
+from issuescout.llm import Budget, LLMClient
 from issuescout.tools.repo import list_files, read_files_batch
 
 logger = logging.getLogger(__name__)
+
+# The stop reasons an agent run can end with, in reporting order.
+_STOP_REASONS = ("final_answer", "budget", "max_steps", "error")
 
 
 def parse_args() -> argparse.Namespace:
@@ -78,6 +81,18 @@ def parse_args() -> argparse.Namespace:
         "--verbose",
         action="store_true",
         help="Enable verbose logging",
+    )
+    parser.add_argument(
+        "--per-instance-budget-fraction",
+        type=float,
+        default=None,
+        help=(
+            "Optional per-instance budget slice as a fraction of the global "
+            "budget (e.g., 0.1 means each instance gets 10% of the global cap). "
+            "If set, a dedicated Budget is created per instance from the global "
+            "limits. If omitted, a single shared Budget is used across all "
+            "instances (default behavior)."
+        ),
     )
     return parser.parse_args()
 
@@ -165,6 +180,28 @@ def build_agent_client() -> LLMClient:
     return LLMClient()
 
 
+def build_slice_client(global_client: LLMClient, fraction: float) -> LLMClient:
+    """Derive a per-instance client whose budget is ``fraction`` of the global one.
+
+    The slice reuses the global client's model and completion_fn so it hits the
+    same provider path, but carries a fresh, independently-capped Budget. This
+    caps any single instance at ``fraction`` of the run's token/cost/call
+    limits, so one instance cannot consume the whole budget and starve the
+    others.
+    """
+    g = global_client.budget
+    return LLMClient(
+        model=global_client.model,
+        budget=Budget(
+            max_tokens=max(1, int(fraction * g.max_tokens)),
+            max_cost_usd=fraction * g.max_cost_usd,
+            max_calls=max(1, round(fraction * g.max_calls)),
+        ),
+        completion_fn=global_client.completion_fn,
+        log_path=global_client.log_path,
+    )
+
+
 def get_agent_results(
     bare_repo_path: Path,
     commit_sha: str,
@@ -201,6 +238,31 @@ def get_agent_results(
         "dropped_citations": result.dropped_citations,
     }
     return metrics, post_paths, extras
+
+
+def summarize_stop_reasons(
+    stop_reasons: list[str],
+    all_metrics: list[RankingMetrics],
+) -> tuple[dict[str, int], float | None]:
+    """Compute the stop-reason distribution and the final_answer-subset recall.
+
+    ``stop_reasons`` and ``all_metrics`` are index-aligned (one entry per
+    successful instance, in run order). Returns ``(distribution,
+    subset_recall)`` where ``distribution`` counts each known stop reason and
+    ``subset_recall`` is the mean Recall@5 over the instances that reached a
+    ``final_answer`` only (``None`` when none did). Reporting the subset
+    separately keeps budget-starved runs from hiding in the all-instance mean.
+    """
+    distribution = {reason: stop_reasons.count(reason) for reason in _STOP_REASONS}
+    final_answer_recs = [
+        all_metrics[idx].recall_at_5
+        for idx, reason in enumerate(stop_reasons)
+        if reason == "final_answer"
+    ]
+    subset_recall = (
+        sum(final_answer_recs) / len(final_answer_recs) if final_answer_recs else None
+    )
+    return distribution, subset_recall
 
 
 def evaluate_single(
@@ -262,12 +324,25 @@ def main() -> int:
     # Run evaluation
     all_metrics: list[RankingMetrics] = []
     all_predictions: list[dict[str, Any]] = []
+    # Agent stop reasons per instance (final_answer / budget / max_steps /
+    # error), tracked so the distribution can be reported separately from the
+    # all-instance average. Empty for the bm25 method.
+    stop_reasons: list[str] = []
 
     # Agent method: one shared, budget-enforced client for the whole run so
     # the per-run token/cost caps hold across instances.
     agent_client: LLMClient | None = None
     if args.method == "agent":
         agent_client = build_agent_client()
+        fr = args.per_instance_budget_fraction
+        if fr is not None and not (0.0 < fr <= 1.0):
+            logger.error("--per-instance-budget-fraction must be in (0, 1]")
+            return 2
+        if fr is not None:
+            logger.info(
+                f"Per-instance budget slice enabled: each instance is capped at "
+                f"{fr:.2f} of the global budget (in addition to the shared cap)."
+            )
 
     for i, item in enumerate(eval_data, 1):
         owner: str = item["owner"]
@@ -279,6 +354,20 @@ def main() -> int:
         origin_url: str | None = item.get("origin_url", args.origin_url)
 
         logger.info(f"[{i}/{len(eval_data)}] Evaluating {owner}/{repo}@{base_commit[:12]}")
+
+        # Per-instance budget slice: when enabled, derive a fresh client whose
+        # budget is capped at the configured fraction of the global budget, so
+        # a single instance cannot consume the whole run and starve the rest.
+        slice_fraction = args.per_instance_budget_fraction
+        inst_client: LLMClient | None
+        if (
+            args.method == "agent"
+            and agent_client is not None
+            and slice_fraction is not None
+        ):
+            inst_client = build_slice_client(agent_client, slice_fraction)
+        else:
+            inst_client = agent_client
 
         try:
             metrics, predicted, extras = evaluate_single(
@@ -292,7 +381,7 @@ def main() -> int:
                 k=args.k,
                 max_files=args.max_files,
                 origin_url=origin_url,
-                client=agent_client,
+                client=inst_client,
             )
             all_metrics.append(metrics)
             per_instance: dict[str, Any] = {
@@ -305,6 +394,7 @@ def main() -> int:
             }
             if extras:
                 per_instance["agent"] = extras
+                stop_reasons.append(extras["stop_reason"])
             all_predictions.append(per_instance)
             logger.info(
                 f"  Recall@1: {metrics.recall_at_1:.3f}, "
@@ -351,6 +441,29 @@ def main() -> int:
         logger.info(f"MRR:       {agg.mrr:.3f}")
         logger.info(f"MAP@10:    {agg.map_at_10:.3f}")
 
+    # Agent stop-reason reporting. Budget-starved runs must not hide in the
+    # all-instance average, so the distribution is printed alongside a
+    # final_answer-only recall figure.
+    stop_reason_dist: dict[str, int] = {}
+    final_answer_recall: float | None = None
+    if args.method == "agent" and stop_reasons:
+        stop_reason_dist, final_answer_recall = summarize_stop_reasons(
+            stop_reasons, all_metrics
+        )
+        logger.info("=== AGENT STOP-REASON DISTRIBUTION ===")
+        for reason in _STOP_REASONS:
+            logger.info(f"{reason}: {stop_reason_dist.get(reason, 0)}")
+        if final_answer_recall is not None:
+            fa_count = stop_reasons.count("final_answer")
+            logger.info(
+                f"Recall@5 (final_answer subset only): "
+                f"{final_answer_recall:.3f} ({fa_count} instances)"
+            )
+        else:
+            logger.info(
+                "No instances reached a final answer; no final_answer subset to report."
+            )
+
     # Write results
     output = {
         "method": args.method,
@@ -360,6 +473,9 @@ def main() -> int:
         "aggregate_metrics": agg.to_dict() if successful else None,
         "per_instance": all_predictions,
     }
+    if args.method == "agent" and stop_reasons:
+        output["stop_reason_distribution"] = stop_reason_dist
+        output["final_answer_subset_recall_at_5"] = final_answer_recall
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w") as f:
