@@ -65,6 +65,8 @@ Thumbs.db
 .cache/
 data/*
 !data/README.md
+!data/split.json
+!data/bench.jsonl
 
 # Claude Code
 .claude/settings.local.json

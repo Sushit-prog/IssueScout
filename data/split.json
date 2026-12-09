@@ -1,0 +1,609 @@
+{
+  "seed": 42,
+  "description": "Build 5.6 dev/test split over data/bench.jsonl. Dev set is tuned on freely; test set is run exactly once with the frozen prompt/config (pre_cutoff instances preferred in dev).",
+  "source_file": "data/bench.jsonl",
+  "dev": [
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 2415,
+      "base_commit_sha": "d2d576b6b1101e2871c82f63adf2c2b534c2dabc"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 6356,
+      "base_commit_sha": "e90852d20c9bc44c465e55234c01432711627d94"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 7310,
+      "base_commit_sha": "f0198e6dfc431a2293dc16e1b1e8fcddc910a7f3"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 5663,
+      "base_commit_sha": "962c8986ca211ad70b1653e9d6a0e31fa8d8d4f9"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 5707,
+      "base_commit_sha": "c2b307dbefe21177af03f9feb37181a89a799fcc"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 5810,
+      "base_commit_sha": "c45a4dfe6bfc6017d4ea7e9f051d6cc30972b310"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51740,
+      "base_commit_sha": "3a6f3b3fbbbf43be4052c3729a08b187cdf808b7"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50679,
+      "base_commit_sha": "acf8004ec93d3d3195ea4945c693ff1c8959374e"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51767,
+      "base_commit_sha": "5cae48904109d566abca842923786e7fd63fd16c"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50786,
+      "base_commit_sha": "263278aedd2a9bbaa4af5449adfc883962c0141d"
+    }
+  ],
+  "test": [
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50688,
+      "base_commit_sha": "44a7a2090208be1f8b10d3db27a430b52887365d"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50966,
+      "base_commit_sha": "96227f0fd544b943443d4ac4199ee0fc2e54e075"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 5643,
+      "base_commit_sha": "143150233162d609330941ec2aacde5ed4caa510"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 6017,
+      "base_commit_sha": "39d0fdd9096f7dceccbc8f82e1eda7dd64717a8e"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51321,
+      "base_commit_sha": "122a448bba2b52e0bde5cc72f4d4ae5e8c37d7a6"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51739,
+      "base_commit_sha": "7fe16161aaa32c98a241313a046ae17d85178b26"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 6994,
+      "base_commit_sha": "91a3eabd3dcc4d7f36dd8249e4777a90ef9b4305"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51032,
+      "base_commit_sha": "56547cbb1b39ef75506470902750b4c01fdfff3f"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 5414,
+      "base_commit_sha": "39d0fdd9096f7dceccbc8f82e1eda7dd64717a8e"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50883,
+      "base_commit_sha": "cc76d4262ae4688eabee9f60dd1fd41f5081705e"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50996,
+      "base_commit_sha": "1031277cef60200fda98628e9adc8fb15f0e1549"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 5856,
+      "base_commit_sha": "a1a6a549a0143d9b32717dbe3d75cd543ae5a4f6"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51566,
+      "base_commit_sha": "674c1674deae62befa7fd6449c07cf8393857f95"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51556,
+      "base_commit_sha": "674c1674deae62befa7fd6449c07cf8393857f95"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51022,
+      "base_commit_sha": "cf0fd5eea086b564314045d42b2ae645608349d8"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 7376,
+      "base_commit_sha": "5f3ff9b9e4d3d44960467e7877e06e9efa22f20b"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51841,
+      "base_commit_sha": "99072df78023800debf516bf7f37b92ba39ebfeb"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 5239,
+      "base_commit_sha": "f1a94608814a6bdc484233f48b3051dfcb13aa36"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50938,
+      "base_commit_sha": "3117d533fd96de2ca7052a507bc1958d8de012a9"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 2349,
+      "base_commit_sha": "9dc660269f3270cf60ba5e1fd855e853241218d5"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 2534,
+      "base_commit_sha": "18e678c1f897d5bcc934f0b1d5788afee9c37ada"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 4114,
+      "base_commit_sha": "d3a4d06238ee418ac122368515c71db47e329058"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 2512,
+      "base_commit_sha": "86f9b1616ae9fd0690a8a1746b9a8d111b4210d2"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 2533,
+      "base_commit_sha": "18e678c1f897d5bcc934f0b1d5788afee9c37ada"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50856,
+      "base_commit_sha": "f33d91e9f252010b5456300d9876f80b6da7a68e"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51748,
+      "base_commit_sha": "e814abe910680a233bdf6be4892c45b4a2015185"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50810,
+      "base_commit_sha": "96ed4662aa42b1fdadc4cf1adde8f6c35da632e8"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 2728,
+      "base_commit_sha": "98a59e4894ce68f4aced0e39e70baa3bf874fc02"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50673,
+      "base_commit_sha": "acf8004ec93d3d3195ea4945c693ff1c8959374e"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 2487,
+      "base_commit_sha": "bc746e158cebf034a5010c2d130a19be94702cf8"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 6028,
+      "base_commit_sha": "0192aac24123735b3eaf9b08df46429bb770c283"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51883,
+      "base_commit_sha": "ed2cd1f4febbf842ab523a646d592fc749d51143"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51504,
+      "base_commit_sha": "8c1c9c21337274881a41e13d61f9a1ce47a89204"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51366,
+      "base_commit_sha": "361580dc5400f3777177a02c0f825a7de7f65b67"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50984,
+      "base_commit_sha": "e41087b973a6542ad64f341b68ed8991b0318e22"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 7433,
+      "base_commit_sha": "0b401c76b6e80a4eecf3c690085b2553f6e261ca"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 5505,
+      "base_commit_sha": "1ca1c52e698b13d3d5cc0755a6450306d880b933"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51665,
+      "base_commit_sha": "b725e7712460de23cad5fdd8e6ef62aa5ce804fe"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50727,
+      "base_commit_sha": "1f82800556171069f36adbfc4afefe5fd9d5b3a1"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 5673,
+      "base_commit_sha": "d0359c9460eb83759734dd898b1dd633f5477b89"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 2393,
+      "base_commit_sha": "d2d576b6b1101e2871c82f63adf2c2b534c2dabc"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 3718,
+      "base_commit_sha": "ccabcf1fca906bfa6b65a3189c1c41061e6c1042"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 2271,
+      "base_commit_sha": "46d646064ca0836a7d7b4d50ea2c762d12ff8ce1"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51251,
+      "base_commit_sha": "1d8544b25c6780d85c6538636a6ca15aeabbcb7e"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 5049,
+      "base_commit_sha": "6f81e78dfe0b7419bde97cae594febfffab8e431"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51229,
+      "base_commit_sha": "37fdf622014f8a825d2a63a78165b398ca1b5b4a"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51481,
+      "base_commit_sha": "5c079f5830d9430077e68df3f378d73e2a847f2e"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51497,
+      "base_commit_sha": "349814829b7758e7e3955490754d9e18bf2d72f2"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 6074,
+      "base_commit_sha": "5e749546a26ce62e53d0a14ae1455f8b066fe19f"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 2485,
+      "base_commit_sha": "9adaae6785a3526319e6aabab5ed551062636970"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50823,
+      "base_commit_sha": "3a668889ec8ea77b6dc1f764b2ce03edc4981aa2"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 7220,
+      "base_commit_sha": "da9113c0466850a425e554630a732ec1f7d045fc"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 6865,
+      "base_commit_sha": "47914226c2968802f2cdee3f6f0f6e06e4472f64"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51715,
+      "base_commit_sha": "c31570f6075469416fb3550661dade040e630e1d"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 5391,
+      "base_commit_sha": "aae78010e987a414c176bddbf474cd554505219c"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 2317,
+      "base_commit_sha": "091991be0da19de9108dbe5e3752917fea3d7fdc"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51541,
+      "base_commit_sha": "674c1674deae62befa7fd6449c07cf8393857f95"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51048,
+      "base_commit_sha": "dd623c8cf785bec63a9b1a396b846b5d121f2ace"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 4056,
+      "base_commit_sha": "dbb67a13109edef8d02addf5b3fbc8c6f319f4aa"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51394,
+      "base_commit_sha": "e5bbd1d6fe33295fa200d34dabfbc20579d249cf"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 3660,
+      "base_commit_sha": "7eaa5ee37f2ef0fb37dc6e9efbead726665810b4"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 6370,
+      "base_commit_sha": "46188256ee5955147cce4c0af91958b1681b47b1"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 6317,
+      "base_commit_sha": "ac3be98b19f4d09c6a970b271a3ae30f3d0858f7"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51115,
+      "base_commit_sha": "b898800a98a1467744781585637fe75bd15f5dc0"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50818,
+      "base_commit_sha": "123371405f334c144d162ed950a88a3c8500cdda"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 4245,
+      "base_commit_sha": "af9dd61fcba5a1d0b3f75abf5499f6e1f845349c"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50861,
+      "base_commit_sha": "42cd3d9b5c7be7adc3e0578a9a7cb1c4b40b0e55"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 7436,
+      "base_commit_sha": "0b401c76b6e80a4eecf3c690085b2553f6e261ca"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50712,
+      "base_commit_sha": "41f9d3992023970fb5a463e70d56232506c80fbc"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 4134,
+      "base_commit_sha": "b3d138e0fd12cb15ad2ee1ae0d3294a31fdc16c9"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 7427,
+      "base_commit_sha": "b684dcb9bbf3aa557d1238e72062c4a29737dd1c"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 2413,
+      "base_commit_sha": "d2d576b6b1101e2871c82f63adf2c2b534c2dabc"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51549,
+      "base_commit_sha": "5a94ac9b0c66c40fafb33c2639f5332fef667f18"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 2674,
+      "base_commit_sha": "0be38a0c37c59c4b66ce908731da15b401655113"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51621,
+      "base_commit_sha": "a348be4d23dd62cb235ae2e7b02268a89fa7a0d3"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50655,
+      "base_commit_sha": "5c239eec4ad2b39c10fb0e4af9aac29bb11bd89d"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 3462,
+      "base_commit_sha": "f40764c01b76730e556f64dcc4d18aeab7125fcc"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51030,
+      "base_commit_sha": "56547cbb1b39ef75506470902750b4c01fdfff3f"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50754,
+      "base_commit_sha": "32607642d06a2490c0e3230ba4618d317595b555"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50930,
+      "base_commit_sha": "58ae38118346db8425b98cc40bb84ecb6ee0a4c9"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51329,
+      "base_commit_sha": "cda82b4feaa1a94c494eb020cba57971d3349fbd"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 2535,
+      "base_commit_sha": "0581f2c7d2066d5c17ce401a56778b022a9e7e1e"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 2712,
+      "base_commit_sha": "9b067db19e20226dcb3aa407605d30942d085050"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50658,
+      "base_commit_sha": "158f872ebb33a59f992f69a3abccc6472c548c3f"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 6716,
+      "base_commit_sha": "88dce9d854797c05d0ff296b70e0430535ef8aaf"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 6644,
+      "base_commit_sha": "382fc2c0c6c0ef0874bc65bc1175f97c073e5086"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51609,
+      "base_commit_sha": "ec7f52a3313d2a89e4aaba4ba0749bc1f272531f"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 50950,
+      "base_commit_sha": "69c80cc34641ca8b8d3cd122ce7287ae078c7dd3"
+    },
+    {
+      "owner": "psf",
+      "repo": "requests",
+      "pr_number": 5851,
+      "base_commit_sha": "b227e3cb82c8d42ea27790d615ecafe12528d3bc"
+    },
+    {
+      "owner": "huggingface",
+      "repo": "transformers",
+      "pr_number": 51040,
+      "base_commit_sha": "32607642d06a2490c0e3230ba4618d317595b555"
+    }
+  ]
+}
