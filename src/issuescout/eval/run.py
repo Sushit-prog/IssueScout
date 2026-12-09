@@ -15,7 +15,7 @@ from issuescout.eval.metrics import (
     recall_at_k,
 )
 from issuescout.github.checkout import ensure_bare_repo, fetch_commit
-from issuescout.llm import Budget, LLMClient
+from issuescout.llm import Budget, CostAbortError, LLMClient
 from issuescout.tools.repo import list_files, read_files_batch
 
 logger = logging.getLogger(__name__)
@@ -259,9 +259,7 @@ def summarize_stop_reasons(
         for idx, reason in enumerate(stop_reasons)
         if reason == "final_answer"
     ]
-    subset_recall = (
-        sum(final_answer_recs) / len(final_answer_recs) if final_answer_recs else None
-    )
+    subset_recall = sum(final_answer_recs) / len(final_answer_recs) if final_answer_recs else None
     return distribution, subset_recall
 
 
@@ -360,11 +358,7 @@ def main() -> int:
         # a single instance cannot consume the whole run and starve the rest.
         slice_fraction = args.per_instance_budget_fraction
         inst_client: LLMClient | None
-        if (
-            args.method == "agent"
-            and agent_client is not None
-            and slice_fraction is not None
-        ):
+        if args.method == "agent" and agent_client is not None and slice_fraction is not None:
             inst_client = build_slice_client(agent_client, slice_fraction)
         else:
             inst_client = agent_client
@@ -411,6 +405,23 @@ def main() -> int:
                     f"tokens: {extras['usage'].get('tokens_used')}, "
                     f"cost: {extras['usage'].get('cost_usd')}"
                 )
+        except CostAbortError as e:
+            # A paid response with zero-cost enforcement on means we must stop
+            # the whole run, not just this instance — spending money is the
+            # failure we are guarding against.
+            logger.error(f"  Cost abort: {e}; stopping the run.")
+            all_predictions.append(
+                {
+                    "owner": owner,
+                    "repo": repo,
+                    "base_commit": base_commit,
+                    "gold_files": gold_files,
+                    "predicted_files": [],
+                    "metrics": None,
+                    "error": f"CostAbortError: {e}",
+                }
+            )
+            break
         except Exception as e:
             logger.error(f"  Failed: {e}")
             all_predictions.append(
@@ -447,9 +458,7 @@ def main() -> int:
     stop_reason_dist: dict[str, int] = {}
     final_answer_recall: float | None = None
     if args.method == "agent" and stop_reasons:
-        stop_reason_dist, final_answer_recall = summarize_stop_reasons(
-            stop_reasons, all_metrics
-        )
+        stop_reason_dist, final_answer_recall = summarize_stop_reasons(stop_reasons, all_metrics)
         logger.info("=== AGENT STOP-REASON DISTRIBUTION ===")
         for reason in _STOP_REASONS:
             logger.info(f"{reason}: {stop_reason_dist.get(reason, 0)}")
@@ -460,9 +469,7 @@ def main() -> int:
                 f"{final_answer_recall:.3f} ({fa_count} instances)"
             )
         else:
-            logger.info(
-                "No instances reached a final answer; no final_answer subset to report."
-            )
+            logger.info("No instances reached a final answer; no final_answer subset to report.")
 
     # Write results
     output = {

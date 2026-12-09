@@ -17,6 +17,7 @@ from issuescout.agent.tools import AGENT_TOOL_SPECS, execute_tool
 from issuescout.agent.types import AgentCandidate, AgentConfig, AgentResult, AgentStep
 from issuescout.llm import LLMClient, LLMRequest, Message
 from issuescout.llm.budget import BudgetExceeded
+from issuescout.llm.client import CostAbortError
 from issuescout.models.citation import Citation
 from issuescout.models.localization import LocalizationResult
 from issuescout.verifier import verify_localization
@@ -92,10 +93,7 @@ def _verify(
     from issuescout.models.candidate import Candidate
 
     candidates = [
-        Candidate(
-            citation=_to_citation(c, commit_sha), score=1.0, evidence=c.evidence
-        )
-        for c in pre
+        Candidate(citation=_to_citation(c, commit_sha), score=1.0, evidence=c.evidence) for c in pre
     ]
     result = LocalizationResult(candidates=candidates, trace_id="agent")
     report = verify_localization(result, bare_repo_path, commit_sha)
@@ -196,6 +194,11 @@ def run_agent(
             )
         except BudgetExceeded:
             return _finish("budget", steps)
+        except CostAbortError:
+            # A paid response with zero-cost enforcement on must abort the
+            # whole run, not just this instance — let it escape the loop so
+            # the eval runner can stop the run rather than keep spending.
+            raise
         except Exception:
             logger.exception("LLM call failed during agent loop")
             return _finish("error", steps)
@@ -290,16 +293,12 @@ def run_agent(
                 )
                 continue
 
-            output = execute_tool(
-                tc.name, args, bare_repo_path, commit_sha, cfg.max_result_chars
-            )
+            output = execute_tool(tc.name, args, bare_repo_path, commit_sha, cfg.max_result_chars)
             ok = not _tool_output_has_error(output)
             if not ok:
                 errors += 1
             tool_call_results.append({"name": tc.name, "ok": ok})
-            messages.append(
-                Message(role="tool", content=output, tool_call_id=tc.id)
-            )
+            messages.append(Message(role="tool", content=output, tool_call_id=tc.id))
 
         step = AgentStep(
             index=step_index,
