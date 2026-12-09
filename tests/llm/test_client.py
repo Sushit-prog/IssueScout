@@ -4,7 +4,14 @@ from typing import Any
 
 import pytest
 
-from issuescout.llm import Budget, BudgetExceeded, LLMClient, LLMRequest, Message
+from issuescout.llm import (
+    Budget,
+    BudgetExceeded,
+    CostAbortError,
+    LLMClient,
+    LLMRequest,
+    Message,
+)
 from tests.llm.conftest import make_fake_completion_dict, make_fake_completion_response
 
 
@@ -314,3 +321,141 @@ def test_model_missing_raises_config_error(monkeypatch: pytest.MonkeyPatch):
 
     with pytest.raises(ConfigError):
         LLMClient(budget=Budget(), log_path=None, completion_fn=lambda **kw: None)
+
+
+# --- Rate limiting and zero-cost enforcement (Build 5.6 live-run guards) ----
+
+
+def test_rate_limit_sleeps_to_maintain_interval(monkeypatch: pytest.MonkeyPatch):
+    slept: list[float] = []
+    monkeypatch.setattr("time.sleep", lambda s: slept.append(s))
+
+    def fake(**kwargs: Any) -> Any:
+        return make_fake_completion_response()
+
+    # Enforce a 10s minimum interval; monkeypatched sleep records the wait.
+    client = make_client(fake, rate_limit_min_interval_s=10.0)
+    client.complete(make_request())  # first call: no prior timestamp -> no wait
+    assert slept == [], "first call should not wait"
+
+    client.complete(make_request())  # second call: must wait the full interval
+    assert len(slept) == 1
+    assert slept[0] >= 10.0 - 0.5  # perf_counter granularity tolerance
+
+
+def test_rate_limit_default_disabled(monkeypatch: pytest.MonkeyPatch):
+    """Without an interval, back-to-back live calls never wait."""
+    slept: list[float] = []
+    monkeypatch.setattr("time.sleep", lambda s: slept.append(s))
+
+    def fake(**kwargs: Any) -> Any:
+        return make_fake_completion_response()
+
+    client = make_client(fake)
+    client.complete(make_request())
+    client.complete(make_request())
+    assert client._last_call_wall_time is not None
+    assert client.rate_limit_min_interval_s is None
+    assert slept == []
+
+
+def test_rate_limit_not_triggered_on_replayed_calls(tmp_path):
+    """A replayed response must not reset the live-call timer."""
+    from issuescout.llm.replay import CassetteMode, ReplayManager
+
+    cassette = tmp_path / "c.json"
+
+    def fake(**kwargs: Any) -> Any:
+        return make_fake_completion_response()
+
+    # Record a response to the cassette (provider is called, timer set here).
+    recorder = make_client(fake, replay=ReplayManager(CassetteMode.RECORD, cassette))
+    req = make_request()
+    recorder.complete(req)
+    assert recorder._last_call_wall_time is not None
+
+    # A REPLAY client must serve the identical request from the cassette without
+    # calling the provider and without resetting its own live-call timer.
+    provider_calls: list[int] = []
+
+    def live_fn(**kwargs: Any) -> Any:
+        provider_calls.append(1)
+        return make_fake_completion_response()
+
+    player = make_client(
+        live_fn,
+        replay=ReplayManager(CassetteMode.REPLAY, cassette),
+        rate_limit_min_interval_s=10.0,
+    )
+    player.complete(req)
+    assert provider_calls == [], "replay must not call the live provider"
+    assert player._last_call_wall_time is None, "replay must not reset the timer"
+
+
+def test_zero_cost_abort_raises_on_paid_response():
+    def fake(**kwargs: Any) -> Any:
+        return make_fake_completion_response(cost_usd=0.04)
+
+    client = make_client(fake, enforce_zero_cost=True)
+    with pytest.raises(CostAbortError):
+        client.complete(make_request())
+
+
+def test_zero_cost_abort_allows_zero_cost():
+    def fake(**kwargs: Any) -> Any:
+        return make_fake_completion_response(cost_usd=0.0)
+
+    client = make_client(fake, enforce_zero_cost=True)
+    resp = client.complete(make_request())
+    assert resp.cost_usd == 0.0
+
+
+def test_zero_cost_abort_default_off_allows_paid_response():
+    def fake(**kwargs: Any) -> Any:
+        return make_fake_completion_response(cost_usd=0.04)
+
+    client = make_client(fake)
+    resp = client.complete(make_request())
+    assert resp.cost_usd == 0.04
+
+
+def test_rate_limit_429_uses_longer_backoff(monkeypatch: pytest.MonkeyPatch):
+    """429 errors back off with a long schedule; transient errors stay short."""
+    slept: list[float] = []
+    monkeypatch.setattr("time.sleep", lambda s: slept.append(s))
+    attempts: list[int] = []
+
+    def fake(**kwargs: Any) -> Any:
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise FakeRateLimitError()
+        return make_fake_completion_response()
+
+    client = make_client(fake)
+    client.complete(make_request())
+    assert len(attempts) == 2
+    assert len(slept) == 1
+    # 429 first retry backoff should be >= 5.0s (long schedule), not ~0.2s.
+    assert slept[0] >= 5.0
+
+
+def test_transient_error_uses_short_backoff(monkeypatch: pytest.MonkeyPatch):
+    slept: list[float] = []
+    monkeypatch.setattr("time.sleep", lambda s: slept.append(s))
+    attempts: list[int] = []
+
+    class Fake500(Exception):
+        def __init__(self) -> None:
+            self.status_code = 500
+
+    def fake(**kwargs: Any) -> Any:
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise Fake500()
+        return make_fake_completion_response()
+
+    client = make_client(fake)
+    client.complete(make_request())
+    assert len(slept) == 1
+    # Non-429 transient error keeps the short exponential schedule (~0.1-0.15s).
+    assert slept[0] < 1.0

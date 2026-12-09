@@ -23,6 +23,14 @@ class ConfigError(Exception):
     """Raised when LLM client configuration is missing or invalid."""
 
 
+class CostAbortError(Exception):
+    """Raised when a response reports a non-zero cost and zero-cost is enforced.
+
+    Live free-tier runs set ``enforce_zero_cost`` on the client so that the
+    first paid response aborts the run instead of continuing to spend.
+    """
+
+
 def _is_retriable_error(exc: Exception) -> bool:
     """Determine if an exception is a rate-limit or transient server error."""
     status_code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
@@ -52,6 +60,14 @@ def _is_retriable_error(exc: Exception) -> bool:
     return False
 
 
+def _is_rate_limit_error(exc: Exception) -> bool:
+    """True when the exception is a 429 / rate-limit error (a retriable subset)."""
+    status_code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+    if status_code == 429:
+        return True
+    return "RateLimit" in type(exc).__name__
+
+
 def _parse_tool_call_args(args_raw: Any) -> dict[str, Any]:
     """Parse tool call arguments string or dict gracefully."""
     if isinstance(args_raw, dict):
@@ -77,12 +93,10 @@ class LLMClient:
         log_path: Path | None = None,
         completion_fn: Callable[..., Any] | None = None,
         replay: ReplayManager | None = None,
+        rate_limit_min_interval_s: float | None = None,
+        enforce_zero_cost: bool | None = None,
     ) -> None:
-        target_model = (
-            model
-            or os.environ.get("ISSUESCOUT_MODEL")
-            or os.environ.get("LLM_MODEL")
-        )
+        target_model = model or os.environ.get("ISSUESCOUT_MODEL") or os.environ.get("LLM_MODEL")
         if not target_model:
             raise ConfigError(
                 "No LLM model configured. Specify model parameter or set "
@@ -100,6 +114,36 @@ class LLMClient:
         self.log_path = log_path
         self.completion_fn = completion_fn or litellm.completion
         self.replay = replay
+        # Client-side rate limiting for free-tier providers: enforce a minimum
+        # wall-clock interval between live calls. None (default) disables it.
+        # Overridable via ISSUESCOUT_RATE_LIMIT_S (empty/unset = disabled).
+        if rate_limit_min_interval_s is None:
+            env_rl = os.environ.get("ISSUESCOUT_RATE_LIMIT_S", "").strip()
+            rate_limit_min_interval_s = float(env_rl) if env_rl else None
+        self.rate_limit_min_interval_s = rate_limit_min_interval_s
+        # Free-tier guard: abort the run on the first paid response. Overridable
+        # via ISSUESCOUT_ENFORCE_ZERO_COST=1 (default off).
+        if enforce_zero_cost is None:
+            enforce_zero_cost = os.environ.get("ISSUESCOUT_ENFORCE_ZERO_COST", "0") == "1"
+        self.enforce_zero_cost = enforce_zero_cost
+        self._last_call_wall_time: float | None = None
+
+    def _wait_for_rate_limit(self) -> None:
+        """Sleep to keep live calls spaced at least ``rate_limit_min_interval_s`` apart.
+
+        No-op when rate limiting is disabled (the default) or when the interval
+        is already satisfied. Only live calls update ``_last_call_wall_time``;
+        replayed responses never reset the timer, so a replay burst cannot mask
+        that the next live call still needs spacing.
+        """
+        if self.rate_limit_min_interval_s is None or self.rate_limit_min_interval_s <= 0:
+            return
+        last = self._last_call_wall_time
+        if last is None:
+            return
+        wait = self.rate_limit_min_interval_s - (time.perf_counter() - last)
+        if wait > 0:
+            time.sleep(wait)
 
     def complete(self, request: LLMRequest) -> LLMResponse:
         """Send completion request to LLM, enforcing budget and handling retries."""
@@ -122,6 +166,8 @@ class LLMClient:
                     log_path=self.log_path,
                 )
                 return cached_resp
+
+        self._wait_for_rate_limit()
 
         max_retries = 3
         attempt = 0
@@ -155,6 +201,16 @@ class LLMClient:
 
                 response = self._normalize_response(res, target_model, latency_s)
 
+                # Free-tier guard: abort the run on the first paid response
+                # instead of continuing to spend.
+                if self.enforce_zero_cost and (response.cost_usd or 0.0) > 0.0:
+                    raise CostAbortError(
+                        f"Response reported cost ${response.cost_usd:.6f}; "
+                        "zero-cost enforcement is enabled — aborting run."
+                    )
+
+                self._last_call_wall_time = time.perf_counter()
+
                 # Record usage in budget
                 self.budget.record(response)
 
@@ -180,10 +236,23 @@ class LLMClient:
                 # Every attempt that reached the provider counts against max_calls,
                 # including failed (retryable) ones.
                 self.budget.record(0)
+                self._last_call_wall_time = time.perf_counter()
 
                 if _is_retriable_error(exc) and attempt < max_retries:
                     attempt += 1
-                    sleep_time = backoff_base * (2**attempt) + random.uniform(0.01, 0.05)
+                    # Rate-limit (429) gets a long backoff to stay inside
+                    # free-tier limits; other transient errors use the short
+                    # exponential schedule.
+                    if _is_rate_limit_error(exc):
+                        sleep_time = 5.0 * (2**attempt) + random.uniform(0.1, 0.5)
+                    else:
+                        sleep_time = backoff_base * (2**attempt) + random.uniform(0.01, 0.05)
+                    logger.info(
+                        "Retrying after %s in %.2fs (attempt %d)",
+                        type(exc).__name__,
+                        sleep_time,
+                        attempt,
+                    )
                     time.sleep(sleep_time)
                     continue
 
@@ -206,9 +275,7 @@ class LLMClient:
                 )
                 raise exc
 
-    def _normalize_response(
-        self, res: Any, model: str, latency_s: float
-    ) -> LLMResponse:
+    def _normalize_response(self, res: Any, model: str, latency_s: float) -> LLMResponse:
         """Normalize different completion response structures to LLMResponse."""
         if isinstance(res, dict):
             choices = res.get("choices", [{}])
