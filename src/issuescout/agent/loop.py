@@ -103,6 +103,25 @@ def _verify(
     return post, len(pre) - len(post)
 
 
+def _tool_output_has_error(output: str) -> bool:
+    """Return True if a tool output JSON payload signals an error.
+
+    A top-level ``error`` key (unknown tool, repo error, malformed args) or a
+    non-empty per-path ``errors`` map (read_files_batch partial rejection)
+    both count as errors.
+    """
+    try:
+        data = json.loads(output)
+    except json.JSONDecodeError:
+        return True
+    if not isinstance(data, dict):
+        return False
+    if data.get("error"):
+        return True
+    errors = data.get("errors")
+    return bool(errors)
+
+
 def _trace_log_enabled() -> bool:
     return os.environ.get("ISSUESCOUT_LOG_PROMPTS") == "1"
 
@@ -244,9 +263,13 @@ def run_agent(
                 skipped += 1
                 continue
 
-            # Malformed tool-call args: not silently dropped.
+            # Malformed tool-call JSON is not silently dropped: the LLM client
+            # normalizes unparseable argument strings into a
+            # {"raw_arguments": ...} sentinel. Detect it, send a structured
+            # error tool message back, and never execute the call.
             args = tc.args
-            if not isinstance(args, dict):
+            malformed = not isinstance(args, dict) or "raw_arguments" in args
+            if malformed:
                 errors += 1
                 tool_call_results.append(
                     {"name": tc.name, "ok": False, "error": "malformed_arguments"}
@@ -258,7 +281,7 @@ def run_agent(
                             {
                                 "error": (
                                     f"Tool '{tc.name}' received malformed arguments "
-                                    "(unparseable JSON). Re-emit valid JSON arguments."
+                                    "(unparseable JSON). Re-emit a valid JSON object."
                                 )
                             }
                         ),
@@ -270,7 +293,7 @@ def run_agent(
             output = execute_tool(
                 tc.name, args, bare_repo_path, commit_sha, cfg.max_result_chars
             )
-            ok = '"error":' not in output
+            ok = not _tool_output_has_error(output)
             if not ok:
                 errors += 1
             tool_call_results.append({"name": tc.name, "ok": ok})
