@@ -66,6 +66,24 @@ class PRDetails(BaseModel):
             return [int(x) for x in v]
         return []
 
+    @field_validator("mergeable", mode="before")
+    @classmethod
+    def _normalize_mergeable(cls, v: Any) -> bool | None:
+        # The GraphQL search API returns the mergeable enum as a string
+        # (MERGEABLE / CONFLICTING / UNKNOWN); the REST API returns a bool or
+        # null. Normalize the enum into the model's bool | None type so mixed
+        # sources validate cleanly.
+        if isinstance(v, str):
+            s = v.upper()
+            if s == "MERGEABLE":
+                return True
+            if s == "CONFLICTING":
+                return False
+            return None
+        if v is None:
+            return None
+        return bool(v)
+
 
 class ChangedFileData(BaseModel):
     """Changed file from GitHub API (REST /pulls/{n}/files)."""
