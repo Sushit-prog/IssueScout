@@ -1,1 +1,1 @@
-"""Tests for LLM wrapper."""
+"""Tests for the LLM wrapper."""
