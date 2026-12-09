@@ -1,6 +1,7 @@
 """Tests for LLM data models."""
 
 import pytest
+from pydantic import ValidationError
 
 from issuescout.llm import LLMRequest, LLMResponse, Message, ToolCall, ToolSpec
 
@@ -40,7 +41,7 @@ def test_tool_spec_to_dict():
 
 def test_llm_request_frozen():
     req = LLMRequest(messages=[Message(role="user", content="x")])
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         req.messages = []  # type: ignore[misc]
 
 
@@ -53,7 +54,7 @@ def test_llm_response_frozen():
         model="test",
         latency_s=0.1,
     )
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         resp.text = "changed"  # type: ignore[misc]
 
 

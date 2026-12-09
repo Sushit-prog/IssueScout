@@ -1,6 +1,5 @@
 """Tests for the LLM client: budget blocking, retries, tool calls, normalization."""
 
-from pathlib import Path
 from typing import Any
 
 import pytest

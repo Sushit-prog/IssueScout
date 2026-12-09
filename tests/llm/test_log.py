@@ -1,7 +1,6 @@
 """Tests for LLM call logging and redaction."""
 
 import json
-import os
 
 from issuescout.llm import LLMRequest, Message, compute_request_id, log_call
 from issuescout.llm.types import LLMResponse

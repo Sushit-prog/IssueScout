@@ -1,6 +1,5 @@
 """Shared fixtures for LLM tests."""
 
-import json
 from typing import Any
 from unittest.mock import MagicMock
 
