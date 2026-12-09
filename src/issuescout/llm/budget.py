@@ -25,8 +25,9 @@ class BudgetSnapshot:
 class Budget:
     """Thread-safe budget manager tracking tokens, cost, and call counts.
 
-    Free-tier models may report cost 0, so tokens and calls are the primary
-    caps; cost is an additional cap when ``max_cost_usd`` is positive.
+    Free-tier models may report cost 0 or None (unpriced). When cost is 0.0 or
+    None, the cost cap is inactive; token and call caps are the primary caps and
+    continue to be strictly enforced.
     """
 
     def __init__(
@@ -83,10 +84,10 @@ class Budget:
                     response_or_tokens.prompt_tokens
                     + response_or_tokens.completion_tokens
                 )
-                cost_val = response_or_tokens.cost_usd
+                cost_val = response_or_tokens.cost_usd or 0.0
             else:
                 tokens = response_or_tokens
-                cost_val = cost
+                cost_val = cost or 0.0
 
             self._tokens_used += tokens
             self._cost_used += cost_val
@@ -101,6 +102,19 @@ class Budget:
                     f"Cost budget exceeded: ${self._cost_used:.4f} / "
                     f"${self.max_cost_usd:.4f}"
                 )
+
+    def record_replayed(self, response: LLMResponse) -> None:
+        """Record usage from a replayed cassette response without raising BudgetExceeded.
+
+        Updates spent token, cost, and call totals, but bypasses limit checks so
+        replayed execution does not fail mid-test if budget limits were tight.
+        """
+        with self._lock:
+            tokens = response.prompt_tokens + response.completion_tokens
+            cost_val = response.cost_usd or 0.0
+            self._tokens_used += tokens
+            self._cost_used += cost_val
+            self._calls += 1
 
     def remaining(self) -> dict[str, float | int]:
         """Return remaining budget amounts."""

@@ -305,3 +305,12 @@ def test_model_config_from_env(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("ISSUESCOUT_MODEL", "env-model")
     client = LLMClient(budget=Budget(), log_path=None, completion_fn=lambda **kw: None)
     assert client.model == "env-model"
+
+
+def test_model_missing_raises_config_error(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("ISSUESCOUT_MODEL", raising=False)
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    from issuescout.llm import ConfigError
+
+    with pytest.raises(ConfigError):
+        LLMClient(budget=Budget(), log_path=None, completion_fn=lambda **kw: None)

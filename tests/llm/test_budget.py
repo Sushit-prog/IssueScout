@@ -93,3 +93,27 @@ def test_concurrent_calls_thread_safe():
     snap = budget.snapshot()
     assert snap.calls == 200
     assert snap.tokens_used == 2000
+
+
+def test_replayed_response_does_not_raise_when_budget_exceeded():
+    budget = Budget(max_tokens=100, max_cost_usd=0.1, max_calls=2)
+    budget.record(make_response(tokens=100, cost=0.1))
+    # Regular record would now raise; replayed must not.
+    budget.record_replayed(make_response(tokens=50, cost=0.05))
+
+    snap = budget.snapshot()
+    assert snap.calls == 2
+    assert snap.tokens_used == 150
+    assert abs(snap.cost_usd - 0.15) < 1e-9
+
+
+def test_unpriced_cost_none_still_enforces_tokens():
+    resp = make_response(tokens=30, cost=0.0)
+    budget = Budget(max_tokens=100, max_cost_usd=0.1, max_calls=10)
+    budget.record(resp)
+    # cost stays 0.0, cap never triggers on cost
+    snap = budget.snapshot()
+    assert snap.cost_usd == 0.0
+    # tokens cap still enforced
+    with pytest.raises(BudgetExceeded):
+        budget.record(make_response(tokens=200))

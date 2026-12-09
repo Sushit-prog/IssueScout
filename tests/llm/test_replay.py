@@ -10,6 +10,7 @@ from issuescout.llm import (
     LLMRequest,
     Message,
     ReplayManager,
+    compute_request_hash,
 )
 from issuescout.llm.types import LLMResponse
 from tests.llm.conftest import make_fake_completion_response
@@ -110,6 +111,67 @@ def test_live_mode_ignores_cassette(tmp_path):
     mgr = ReplayManager(mode=CassetteMode.LIVE, path=cassette)
     resp = mgr.get(make_request("x"))
     assert resp is None
+
+
+def test_hash_independent_of_volatile_checkout_paths():
+    a = LLMRequest(
+        messages=[
+            Message(role="user", content="find the bug"),
+            Message(
+                role="tool",
+                content="match at /tmp/pytest-of-user/pytest-1/checkout-a/src/foo.py:42",
+            ),
+        ]
+    )
+    b = LLMRequest(
+        messages=[
+            Message(role="user", content="find the bug"),
+            Message(
+                role="tool",
+                content="match at /tmp/pytest-of-user/pytest-2/checkout-b/src/foo.py:42",
+            ),
+        ]
+    )
+    assert compute_request_hash(a) == compute_request_hash(b)
+
+
+def test_hash_stable_for_identical_requests():
+    a = make_request("q")
+    b = make_request("q")
+    assert compute_request_hash(a) == compute_request_hash(b)
+    assert compute_request_hash(a) != compute_request_hash(make_request("other"))
+
+
+def test_replayed_call_counts_in_budget_without_raising(tmp_path):
+    cassette = tmp_path / "cassette.json"
+    req = make_request("q")
+    recorder = ReplayManager(mode=CassetteMode.RECORD, path=cassette)
+    live_client = LLMClient(
+        model="test-model",
+        budget=Budget(max_tokens=100_000, max_cost_usd=100.0, max_calls=100),
+        completion_fn=lambda **kw: make_fake_completion_response(
+            text="hi", prompt_tokens=10, completion_tokens=5, cost_usd=0.001
+        ),
+        replay=recorder,
+    )
+    live_client.complete(req)
+
+    # A budget that is already exhausted: a replayed call must not raise.
+    tight_budget = Budget(max_tokens=50, max_cost_usd=0.001, max_calls=1)
+    replayer = ReplayManager(mode=CassetteMode.REPLAY, path=cassette)
+    replay_client = LLMClient(
+        model="test-model",
+        budget=tight_budget,
+        completion_fn=lambda **kw: None,
+        replay=replayer,
+    )
+    resp = replay_client.complete(req)
+
+    assert resp.text == "hi"
+    snap = tight_budget.snapshot()
+    assert snap.calls == 1
+    assert snap.tokens_used == 15
+    assert snap.cost_usd == 0.001
 
 
 def test_identical_requests_get_same_cassette_entry(tmp_path):

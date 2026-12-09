@@ -19,6 +19,10 @@ from issuescout.llm.types import LLMRequest, LLMResponse, ToolCall
 logger = logging.getLogger("issuescout.llm")
 
 
+class ConfigError(Exception):
+    """Raised when LLM client configuration is missing or invalid."""
+
+
 def _is_retriable_error(exc: Exception) -> bool:
     """Determine if an exception is a rate-limit or transient server error."""
     status_code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
@@ -74,12 +78,17 @@ class LLMClient:
         completion_fn: Callable[..., Any] | None = None,
         replay: ReplayManager | None = None,
     ) -> None:
-        self.model = (
+        target_model = (
             model
             or os.environ.get("ISSUESCOUT_MODEL")
             or os.environ.get("LLM_MODEL")
-            or "gpt-4o"
         )
+        if not target_model:
+            raise ConfigError(
+                "No LLM model configured. Specify model parameter or set "
+                "ISSUESCOUT_MODEL / LLM_MODEL env var."
+            )
+        self.model = target_model
 
         if budget is not None:
             self.budget = budget
@@ -103,8 +112,7 @@ class LLMClient:
         if self.replay is not None:
             cached_resp = self.replay.get(request)
             if cached_resp is not None:
-                self.budget.check_before(estimated_prompt_tokens)
-                self.budget.record(cached_resp)
+                self.budget.record_replayed(cached_resp)
                 log_call(
                     request=request,
                     response=cached_resp,

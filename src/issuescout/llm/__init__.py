@@ -5,9 +5,9 @@ logged, replayable client for the agent loop.
 """
 
 from issuescout.llm.budget import Budget, BudgetExceeded, BudgetSnapshot
-from issuescout.llm.client import LLMClient
+from issuescout.llm.client import ConfigError, LLMClient
 from issuescout.llm.log import compute_request_id, log_call
-from issuescout.llm.replay import CassetteMiss, CassetteMode, ReplayManager
+from issuescout.llm.replay import CassetteMiss, CassetteMode, ReplayManager, compute_request_hash
 from issuescout.llm.types import LLMRequest, LLMResponse, Message, ToolCall, ToolSpec
 
 __all__ = [
@@ -16,6 +16,7 @@ __all__ = [
     "BudgetSnapshot",
     "CassetteMiss",
     "CassetteMode",
+    "ConfigError",
     "LLMClient",
     "LLMRequest",
     "LLMResponse",
@@ -23,6 +24,7 @@ __all__ = [
     "ReplayManager",
     "ToolCall",
     "ToolSpec",
+    "compute_request_hash",
     "compute_request_id",
     "log_call",
 ]
