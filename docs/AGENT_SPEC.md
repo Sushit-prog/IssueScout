@@ -149,3 +149,30 @@ No prompt or tool-output text is logged unless `ISSUESCOUT_LOG_PROMPTS=1`
    useful hits. Cite only files you actually opened.
 5. End with a tool-free turn containing exactly the JSON payload above.
 6. Every candidate must be a file/symbol you actually inspected.
+
+## Limits of the guarantees
+
+The guarantees this design provides are exactly two:
+
+1. **No non-whitelisted tool execution.** The loop executes only
+   `search_code`, `list_files`, and `read_files_batch`. Any other tool
+   name — whatever the issue text or file contents claim exists — is
+   never executed; it is answered with a structured error message.
+2. **No unverified citations.** Every candidate path/symbol is checked
+   against git objects at the cited commit and strict-dropped on any
+   failure, so the output never cites a file or symbol that does not
+   exist at that commit.
+
+These guarantees **do not** cover correctness of *which* real files the
+model picks. An injected or misleading issue body can steer the model
+toward a file that genuinely exists but is the wrong one: the citation
+passes verification (the path and symbol are real), and no
+deterministic check distinguishes a real-but-wrong citation from a
+correct one. The untrusted-data delimiters, system-prompt rules, and
+search-first strategy reduce the likelihood of this, but they are model
+behavior, not enforcement; the verifier cannot reject a well-formed
+citation to a plausible but irrelevant file. Say plainly: the system
+guarantees that cited locations exist and that nothing outside the
+whitelist runs. It does not guarantee that the localization is
+right, and a crafted issue can produce a confident, verified answer
+pointing at the wrong real file.

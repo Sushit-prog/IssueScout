@@ -7,6 +7,8 @@
 - Citation verifier: Completed (Build 3)
 - LLM wrapper: Completed (Build 4)
 - Agent orchestration: Completed (Build 5)
+- Agent hardening: Completed (Build 5.5 — search tool, prompt tests, eval
+  reporting, trace safety, spec limits section)
 - Readiness report: Pending
 
 ## Next Steps
@@ -49,6 +51,41 @@
 - `AgentCandidate` is a separate agent-level model (path/symbol/lines/
   evidence); the verifier handoff builds `Citation`/`Candidate` inside
   `loop._verify`, so agent results never leak unverified Citations.
+
+## Agent Hardening Notes (Build 5.5)
+
+Small hardening build before the first live-model run. No changes to
+`readiness/`, `worker/`, or `api/`; no live-model run started.
+
+- `agent/tools.py`: `search_code(query, top_n=10)` registered in
+  `AGENT_TOOL_SPECS` and the execute whitelist. Read-only BM25 search over
+  source files at the target commit; the index is built lazily per
+  (repo, commit) and cached for the process. `top_n` clamps to `[1, 20]`;
+  results are repo-relative paths with score and a capped snippet; the
+  echoed query is its character count only. Empty/whitespace query →
+  structured error; traversal-style query text is harmless.
+- `agent/prompts.py`: system prompt now lists `search_code` and instructs
+  search-first/read-second and "cite only files you opened".
+  `format_user_prompt` omits the `<title>` block entirely when the title
+  is empty (no empty header, no dangling delimiters); the body is always
+  delimited inside `<untrusted_issue_data>`.
+- `eval/run.py`: agent stop-reason distribution (final_answer / budget /
+  max_steps / error) is printed and written to the results JSON, with
+  Recall@5 for the final_answer subset reported separately from the
+  all-instance figure. New `--per-instance-budget-fraction` (in (0, 1])
+  caps each instance at a fraction of the global budget so one instance
+  cannot starve the rest; omitted (default) keeps the single shared
+  budget.
+- Trace safety: the step trace records only sizes, counts, path-free
+  tool names, and timings — never tool-result bodies or prompt text, with
+  or without `ISSUESCOUT_LOG_PROMPTS=1` (opt-in adds a redacted flag
+  only). Covered by `tests/agent/test_trace_safety.py`, which drives a
+  run over a marker-bearing repo and asserts the marker appears nowhere
+  in the trace file.
+- `docs/AGENT_SPEC.md`: new "Limits of the guarantees" section — the
+  guarantees are no non-whitelisted tool execution and no unverified
+  citations; they do not cover an injected issue steering the model to a
+  wrong-but-real file.
 
 ## Date
 2026-12-09
