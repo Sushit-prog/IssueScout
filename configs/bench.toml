@@ -1,10 +1,10 @@
 # IssueScout benchmark mining configuration
-# See docs/config-schema.md for full schema documentation.
+# Keys are top-level (matches load_config in src/issuescout/bench/mine.py
+# and the schemas in tests/bench/test_cli.py).
 
-[bench]
 leakage_cutoff = "2025-06-01T00:00:00Z"
+out_path = "data/bench.jsonl"
 cache_dir = ".cache/github"
-output_dir = "data"
 max_concurrent = 1
 
 [[repos]]
