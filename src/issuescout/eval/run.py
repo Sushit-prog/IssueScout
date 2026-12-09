@@ -7,9 +7,15 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from issuescout.agent import run_agent
 from issuescout.baselines.bm25 import BM25Index
-from issuescout.eval.metrics import RankingMetrics, compute_ranking_metrics
+from issuescout.eval.metrics import (
+    RankingMetrics,
+    compute_ranking_metrics,
+    recall_at_k,
+)
 from issuescout.github.checkout import ensure_bare_repo, fetch_commit
+from issuescout.llm import LLMClient
 from issuescout.tools.repo import list_files, read_files_batch
 
 logger = logging.getLogger(__name__)
@@ -31,7 +37,7 @@ def parse_args() -> argparse.Namespace:
         "--method",
         type=str,
         required=True,
-        choices=["bm25"],
+        choices=["bm25", "agent"],
         help="Ranking method to evaluate",
     )
     parser.add_argument(
@@ -149,6 +155,54 @@ def get_bm25_results(
     return results
 
 
+def build_agent_client() -> LLMClient:
+    """Build a budget-enforced LLM client for the agent method from env config.
+
+    Reads ISSUESCOUT_MODEL / LLM_MODEL and the run budget env vars. Raises
+    ConfigError when no model is configured, which the caller surfaces as a
+    per-instance error rather than crashing the whole run.
+    """
+    return LLMClient()
+
+
+def get_agent_results(
+    bare_repo_path: Path,
+    commit_sha: str,
+    issue_text: str,
+    k: int,
+    gold_files: list[str],
+    client: LLMClient,
+) -> tuple[RankingMetrics, list[str], dict[str, Any]]:
+    """Run the agent localization loop and report recall before and after
+    verification, plus per-task tool calls and LLM usage.
+
+    The eval data carries a single ``issue_text`` blob (title + body), so it is
+    passed as the issue body with an empty title.
+
+    Returns:
+        (post-verification metrics, post-verification predicted paths, extras)
+        where extras holds pre/post recall, tool-call and usage breakdowns.
+    """
+    result = run_agent("", issue_text, bare_repo_path, commit_sha, client)
+
+    gold = set(gold_files)
+    pre_paths = [c.path for c in result.pre_verification_candidates]
+    post_paths = [c.path for c in result.candidates]
+    tool_calls = sum(len(s.tool_calls) for s in result.steps)
+
+    metrics = compute_ranking_metrics(gold, post_paths)
+    extras: dict[str, Any] = {
+        "pre_verification_files": pre_paths,
+        "recall_before_verification": recall_at_k(gold, pre_paths, k),
+        "recall_after_verification": recall_at_k(gold, post_paths, k),
+        "tool_calls": tool_calls,
+        "usage": result.usage,
+        "stop_reason": result.stop_reason,
+        "dropped_citations": result.dropped_citations,
+    }
+    return metrics, post_paths, extras
+
+
 def evaluate_single(
     owner: str,
     repo: str,
@@ -160,28 +214,34 @@ def evaluate_single(
     k: int,
     max_files: int,
     origin_url: str | None = None,
-) -> tuple[RankingMetrics, list[str]]:
+    client: LLMClient | None = None,
+) -> tuple[RankingMetrics, list[str], dict[str, Any]]:
     """Evaluate a single issue-repo pair.
 
     Returns:
-        Tuple of (RankingMetrics, predicted_file_list)
+        Tuple of (RankingMetrics, predicted_file_list, extras). extras is empty
+        for bm25 and holds agent before/after recall, tool-call and usage
+        fields for the agent method.
     """
     # Ensure bare repo exists and fetch commit
     bare_repo_path = ensure_bare_repo(cache_dir, owner, repo, origin_url=origin_url)
     fetch_commit(bare_repo_path, base_commit)
 
-    # Run ranking method
-    if method == "bm25":
-        results = get_bm25_results(bare_repo_path, base_commit, issue_text, k, max_files)
-    else:
-        raise ValueError(f"Unknown method: {method}")
+    if method == "agent":
+        return get_agent_results(
+            bare_repo_path,
+            base_commit,
+            issue_text,
+            k,
+            gold_files,
+            client or build_agent_client(),
+        )
 
+    # bm25
+    results = get_bm25_results(bare_repo_path, base_commit, issue_text, k, max_files)
     predicted = [fp for fp, _ in results]
-
-    # Compute metrics
     metrics = compute_ranking_metrics(set(gold_files), predicted)
-
-    return metrics, predicted
+    return metrics, predicted, {}
 
 
 def main() -> int:
@@ -203,6 +263,12 @@ def main() -> int:
     all_metrics: list[RankingMetrics] = []
     all_predictions: list[dict[str, Any]] = []
 
+    # Agent method: one shared, budget-enforced client for the whole run so
+    # the per-run token/cost caps hold across instances.
+    agent_client: LLMClient | None = None
+    if args.method == "agent":
+        agent_client = build_agent_client()
+
     for i, item in enumerate(eval_data, 1):
         owner: str = item["owner"]
         repo: str = item["repo"]
@@ -215,7 +281,7 @@ def main() -> int:
         logger.info(f"[{i}/{len(eval_data)}] Evaluating {owner}/{repo}@{base_commit[:12]}")
 
         try:
-            metrics, predicted = evaluate_single(
+            metrics, predicted, extras = evaluate_single(
                 owner=owner,
                 repo=repo,
                 base_commit=base_commit,
@@ -226,24 +292,35 @@ def main() -> int:
                 k=args.k,
                 max_files=args.max_files,
                 origin_url=origin_url,
+                client=agent_client,
             )
             all_metrics.append(metrics)
-            all_predictions.append(
-                {
-                    "owner": owner,
-                    "repo": repo,
-                    "base_commit": base_commit,
-                    "gold_files": gold_files,
-                    "predicted_files": predicted,
-                    "metrics": metrics.to_dict(),
-                }
-            )
+            per_instance: dict[str, Any] = {
+                "owner": owner,
+                "repo": repo,
+                "base_commit": base_commit,
+                "gold_files": gold_files,
+                "predicted_files": predicted,
+                "metrics": metrics.to_dict(),
+            }
+            if extras:
+                per_instance["agent"] = extras
+            all_predictions.append(per_instance)
             logger.info(
                 f"  Recall@1: {metrics.recall_at_1:.3f}, "
                 f"Recall@5: {metrics.recall_at_5:.3f}, "
                 f"Recall@10: {metrics.recall_at_10:.3f}, "
                 f"MRR: {metrics.mrr:.3f}"
             )
+            if extras:
+                logger.info(
+                    f"  Recall@{args.k} before verification: "
+                    f"{extras['recall_before_verification']:.3f}, "
+                    f"after: {extras['recall_after_verification']:.3f}, "
+                    f"tool calls: {extras['tool_calls']}, "
+                    f"tokens: {extras['usage'].get('tokens_used')}, "
+                    f"cost: {extras['usage'].get('cost_usd')}"
+                )
         except Exception as e:
             logger.error(f"  Failed: {e}")
             all_predictions.append(
