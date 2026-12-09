@@ -43,14 +43,15 @@ to relevant source files and functions using the provided tools.
 
 
 def format_user_prompt(issue_title: str, issue_body: str) -> str:
-    """Wrap issue content in untrusted-data delimiters."""
-    return f"""
-<untrusted_issue_data>
-<title>
-{issue_title}
-</title>
-<body>
-{issue_body}
-</body>
-</untrusted_issue_data>
-"""
+    """Wrap issue content in untrusted-data delimiters.
+
+    Both fields are untrusted data and are always inside the
+    ``<untrusted_issue_data>`` markers. An empty title is omitted
+    entirely (no empty ``<title>`` block, no dangling delimiters); the
+    body is always delimited.
+    """
+    parts = ["<untrusted_issue_data>"]
+    if issue_title:
+        parts.extend(["<title>", issue_title, "</title>"])
+    parts.extend(["<body>", issue_body, "</body>", "</untrusted_issue_data>"])
+    return "\n".join(parts)
