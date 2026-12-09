@@ -96,9 +96,7 @@ def clear_search_index_cache() -> None:
         _search_cache.clear()
 
 
-def _get_search_index(
-    bare_repo_path: Path, commit_sha: str
-) -> tuple[BM25Index, dict[str, str]]:
+def _get_search_index(bare_repo_path: Path, commit_sha: str) -> tuple[BM25Index, dict[str, str]]:
     """Return the cached (index, contents) pair for a repo+commit, building lazily.
 
     Building lists all source files at the commit and reads their contents

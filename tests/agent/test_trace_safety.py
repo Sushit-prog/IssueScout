@@ -41,9 +41,7 @@ def _responses() -> list[dict]:
     """search -> read -> final answer, all referencing the marker-bearing file."""
     return [
         make_response(
-            tool_calls=[
-                {"name": "search_code", "arguments": json.dumps({"query": _MARKER})}
-            ]
+            tool_calls=[{"name": "search_code", "arguments": json.dumps({"query": _MARKER})}]
         ),
         make_response(
             tool_calls=[

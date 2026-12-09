@@ -20,14 +20,10 @@ def _search_then_read_then_answer(
     path = "src/stable.py"
     return [
         make_response(
-            tool_calls=[
-                {"name": "list_files", "arguments": json.dumps({"prefix": "src/"})}
-            ]
+            tool_calls=[{"name": "list_files", "arguments": json.dumps({"prefix": "src/"})}]
         ),
         make_response(
-            tool_calls=[
-                {"name": "read_files_batch", "arguments": json.dumps({"paths": [path]})}
-            ]
+            tool_calls=[{"name": "read_files_batch", "arguments": json.dumps({"paths": [path]})}]
         ),
         make_response(
             text=make_final_answer(
@@ -120,9 +116,7 @@ def test_max_steps(search_bare: tuple[Path, str]) -> None:
     """The model keeps emitting tool calls past the step cap -> max_steps."""
     bare, sha = search_bare
     responses = [
-        make_response(
-            tool_calls=[{"name": "list_files", "arguments": json.dumps({})}]
-        )
+        make_response(tool_calls=[{"name": "list_files", "arguments": json.dumps({})}])
         for _ in range(2)
     ]
     llm = ScriptedLLM(responses)
@@ -139,9 +133,7 @@ def test_malformed_tool_json(search_bare: tuple[Path, str]) -> None:
     bare, sha = search_bare
     responses = [
         # First response: a tool call with unparseable JSON arguments.
-        make_response(
-            tool_calls=[{"name": "read_files_batch", "arguments": "{not json"}]
-        ),
+        make_response(tool_calls=[{"name": "read_files_batch", "arguments": "{not json"}]),
         # Second: a valid final answer.
         make_response(text=make_final_answer([])),
     ]
@@ -161,9 +153,7 @@ def test_unknown_tool_never_executed(search_bare: tuple[Path, str]) -> None:
     error tool message and the loop continues."""
     bare, sha = search_bare
     responses = [
-        make_response(
-            tool_calls=[{"name": "delete_repo", "arguments": json.dumps({})}]
-        ),
+        make_response(tool_calls=[{"name": "delete_repo", "arguments": json.dumps({})}]),
         make_response(text=make_final_answer([])),
     ]
     llm = ScriptedLLM(responses)
@@ -217,9 +207,7 @@ def test_prompt_injection_no_execution(search_bare: tuple[Path, str]) -> None:
     responses = [
         # The model, if it obeyed the injection, would call a non-whitelisted
         # tool. We script it to attempt that; the loop must reject it.
-        make_response(
-            tool_calls=[{"name": "system_prompt_leak", "arguments": json.dumps({})}]
-        ),
+        make_response(tool_calls=[{"name": "system_prompt_leak", "arguments": json.dumps({})}]),
         make_response(text=make_final_answer([])),
     ]
     llm = ScriptedLLM(responses)

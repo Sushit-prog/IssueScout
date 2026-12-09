@@ -5,6 +5,7 @@ from pathlib import Path
 
 from issuescout.github.checkout import (
     commit_exists,
+    ensure_bare_repo,
     get_bare_repo_path,
     get_repo_size,
 )
@@ -54,6 +55,30 @@ class TestEnsureBareRepo:
         """Test get_bare_repo_path returns correct path."""
         path = get_bare_repo_path(tmp_path, "owner", "repo")
         assert path == tmp_path / "owner__repo.git"
+
+    def test_ensure_bare_repo_relative_cache_dir(self, tmp_path, monkeypatch):
+        """A relative cache_dir must still clone into cache_dir/owner__repo.git.
+
+        Regression: the clone destination was passed to git as a relative path
+        while git ran with cwd=cache_dir, so a relative --cache-dir double-
+        prefixed into cache_dir/.cache/repos/... and every subsequent instance
+        hit "destination path already exists".
+        """
+        origin = tmp_path / "origin.git"
+        _init_bare_repo(origin)
+        _add_commit_to_bare(origin, "a.txt", "hello")
+
+        monkeypatch.chdir(tmp_path)
+        rel_cache = Path("cache") / "repos"
+        expected = get_bare_repo_path(rel_cache, "owner", "repo")
+
+        returned = ensure_bare_repo(rel_cache, "owner", "repo", origin_url=str(origin))
+
+        assert returned == expected
+        assert expected.exists()
+        # The double-prefix must not have been created.
+        nested = rel_cache / ".cache" / "repos"
+        assert not nested.exists()
 
 
 class TestFetchCommit:
@@ -165,6 +190,15 @@ def _init_bare_repo(path: Path) -> None:
         )
         subprocess.run(
             ["git", "worktree", "remove", str(worktree)],
+            cwd=path,
+            check=True,
+            capture_output=True,
+        )
+        # `git worktree add` in a fresh bare repo creates an orphan branch
+        # named after the worktree directory ("worktree"); point HEAD at it
+        # so the remote's HEAD resolves (GitHub origins always resolve).
+        subprocess.run(
+            ["git", "symbolic-ref", "HEAD", "refs/heads/worktree"],
             cwd=path,
             check=True,
             capture_output=True,

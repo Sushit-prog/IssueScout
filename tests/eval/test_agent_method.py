@@ -206,15 +206,11 @@ def test_slice_client_budget_is_enforced_independent_of_global(bare: tuple[Path,
     # would have more headroom, confirming the slice genuinely caps the
     # instance.
     p, sha = bare
-    sliced = build_slice_client(
-        ScriptedLLM([make_response(text="ignored")]).client, 0.0
-    )
+    sliced = build_slice_client(ScriptedLLM([make_response(text="ignored")]).client, 0.0)
     # fraction=0.0 clamps to a 1-call slice; force the token cap to 1 so the
     # first call is already over it, guaranteeing a budget stop.
     sliced.budget = Budget(max_tokens=1, max_cost_usd=0.0, max_calls=1)
     sliced.budget.record(1)
-    _, predicted, extras = get_agent_results(
-        p, sha, "body", 5, GOLD_FILES, sliced
-    )
+    _, predicted, extras = get_agent_results(p, sha, "body", 5, GOLD_FILES, sliced)
     assert extras["stop_reason"] == "budget"
     assert predicted == []

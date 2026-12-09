@@ -70,9 +70,7 @@ class Budget:
                     f"${self.max_cost_usd:.4f} max"
                 )
 
-    def record(
-        self, response_or_tokens: LLMResponse | int, cost: float = 0.0
-    ) -> None:
+    def record(self, response_or_tokens: LLMResponse | int, cost: float = 0.0) -> None:
         """Update spent totals after a call attempt or completion.
 
         Accepts either a full :class:`LLMResponse` (used by the client) or a raw
@@ -80,10 +78,7 @@ class Budget:
         """
         with self._lock:
             if isinstance(response_or_tokens, LLMResponse):
-                tokens = (
-                    response_or_tokens.prompt_tokens
-                    + response_or_tokens.completion_tokens
-                )
+                tokens = response_or_tokens.prompt_tokens + response_or_tokens.completion_tokens
                 cost_val = response_or_tokens.cost_usd or 0.0
             else:
                 tokens = response_or_tokens
@@ -99,8 +94,7 @@ class Budget:
                 )
             if self.max_cost_usd > 0.0 and self._cost_used > self.max_cost_usd:
                 raise BudgetExceeded(
-                    f"Cost budget exceeded: ${self._cost_used:.4f} / "
-                    f"${self.max_cost_usd:.4f}"
+                    f"Cost budget exceeded: ${self._cost_used:.4f} / ${self.max_cost_usd:.4f}"
                 )
 
     def record_replayed(self, response: LLMResponse) -> None:

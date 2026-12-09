@@ -58,8 +58,11 @@ def ensure_bare_repo(
     if not repo_path.exists():
         logger.info(f"Cloning bare repository: {origin_url} -> {repo_path}")
         try:
+            # Pass only the bare repo directory name: git runs with
+            # cwd=cache_dir, so a caller-supplied relative cache_dir would
+            # otherwise double-prefix the destination.
             _run_git(
-                ["clone", "--bare", origin_url, str(repo_path)],
+                ["clone", "--bare", origin_url, repo_path.name],
                 timeout=timeout,
                 cwd=cache_dir,
             )

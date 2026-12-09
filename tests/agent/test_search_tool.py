@@ -72,9 +72,7 @@ def test_search_returns_expected_files(multi_bare):
 
 def test_search_top_n_clamped_at_20(multi_bare):
     bare, sha = multi_bare
-    out = json.loads(
-        execute_tool("search_code", {"query": "user", "top_n": 999}, bare, sha)
-    )
+    out = json.loads(execute_tool("search_code", {"query": "user", "top_n": 999}, bare, sha))
     assert out["match_count"] <= 20
     assert out["match_count"] <= len(out["results"])
 
@@ -115,12 +113,10 @@ def test_search_output_has_no_absolute_paths(multi_bare):
 
 def test_search_index_built_once_and_reused(multi_bare):
     bare, sha = multi_bare
-    n1 = json.loads(
-        execute_tool("search_code", {"query": "token auth"}, bare, sha)
-    )["document_count"]
-    n2 = json.loads(
-        execute_tool("search_code", {"query": "charge"}, bare, sha)
-    )["document_count"]
+    n1 = json.loads(execute_tool("search_code", {"query": "token auth"}, bare, sha))[
+        "document_count"
+    ]
+    n2 = json.loads(execute_tool("search_code", {"query": "charge"}, bare, sha))["document_count"]
     assert n1 == n2 == 3
     # A second full agent run reuses the same cache entry.
     responses = [
